@@ -1,5 +1,5 @@
 [package]
-name = "gmod_mcp_dll"
+name = "gmod_luarest_dll"
 version = "0.1.0"
 edition = "2024"
 

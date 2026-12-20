@@ -20,9 +20,3 @@ done
 # The server-only autorun from earlier deploys would require the module a second time.
 rm -f "$GMOD_LUA/autorun/server/$MODULE.lua"
 install -m644 "lua/autorun/$MODULE.lua" "$GMOD_LUA/autorun/$MODULE.lua"
-
-# A copy rather than a symlink, so the skill survives this checkout moving or being removed.
-mkdir -p "$CLAUDE_SKILLS/gmod-lua"
-install -m644 skill/gmod-lua/SKILL.md "$CLAUDE_SKILLS/gmod-lua/SKILL.md"
-
-echo "Deployed to $GMOD_LUA and $CLAUDE_SKILLS/gmod-lua"
