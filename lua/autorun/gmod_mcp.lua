@@ -72,7 +72,8 @@ function mcp.snapshot()
                 eye_angles = tostring(p:EyeAngles()),
                 weapon = IsValid(weapon) and weapon:GetClass() or "none",
                 aim_pos = tostring(tr.HitPos),
-                looking_at = IsValid(tr.Entity) and (tr.Entity:GetClass() .. " #" .. tr.Entity:EntIndex()) or (tr.HitWorld and "world" or "nothing"),
+                looking_at = IsValid(tr.Entity) and (tr.Entity:GetClass() .. " #" .. tr.Entity:EntIndex()) or
+                    (tr.HitWorld and "world" or "nothing"),
             }
         end
     else
@@ -126,5 +127,6 @@ function mcp.cleanup(name)
             end
         end
     end
-    return string.format("removed %d tasks, %d hooks, %d timers, %d entities", counts.tasks, counts.hooks, counts.timers, counts.entities)
+    return string.format("removed %d tasks, %d hooks, %d timers, %d entities", counts.tasks, counts.hooks, counts.timers,
+        counts.entities)
 end
