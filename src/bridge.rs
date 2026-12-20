@@ -22,19 +22,36 @@ struct Response<'a> {
     id: &'a str,
     ok: bool,
     result: &'a str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    output: &'a str,
 }
 
 pub type JobResult = Result<String, String>;
 
+/// What a job printed to the console while it ran, alongside its result.
+pub struct JobOutcome {
+    pub result: JobResult,
+    pub output: String,
+}
+
+impl From<JobResult> for JobOutcome {
+    fn from(result: JobResult) -> Self {
+        JobOutcome {
+            result,
+            output: String::new(),
+        }
+    }
+}
+
 pub struct Job {
     pub code: String,
-    reply: Sender<JobResult>,
+    reply: Sender<JobOutcome>,
 }
 
 impl Job {
-    pub fn reply(self, result: JobResult) {
+    pub fn reply(self, outcome: JobOutcome) {
         // The client may have disconnected while the job waited for a game tick.
-        let _ = self.reply.send(result);
+        let _ = self.reply.send(outcome);
     }
 }
 
@@ -178,12 +195,15 @@ fn serve(stream: TcpStream, stop: &AtomicBool, events: &Sender<Event>) -> io::Re
 }
 
 fn respond(line: &[u8], stop: &AtomicBool, events: &Sender<Event>) -> String {
-    let (id, result) = match serde_json::from_slice::<Request>(line) {
+    let (id, outcome) = match serde_json::from_slice::<Request>(line) {
         Ok(request) => (request.id, execute(request.code, stop, events)),
-        Err(err) => (String::new(), Err(format!("invalid request: {err}"))),
+        Err(err) => (
+            String::new(),
+            Err(format!("invalid request: {err}")).into(),
+        ),
     };
 
-    let (ok, result) = match &result {
+    let (ok, result) = match &outcome.result {
         Ok(output) => (true, output),
         Err(error) => (false, error),
     };
@@ -192,26 +212,27 @@ fn respond(line: &[u8], stop: &AtomicBool, events: &Sender<Event>) -> String {
         id: &id,
         ok,
         result,
+        output: &outcome.output,
     })
     .expect("a struct of strings and a bool always serializes");
     response.push('\n');
     response
 }
 
-fn execute(code: String, stop: &AtomicBool, events: &Sender<Event>) -> JobResult {
-    let (reply, result) = mpsc::channel();
+fn execute(code: String, stop: &AtomicBool, events: &Sender<Event>) -> JobOutcome {
+    let (reply, outcome) = mpsc::channel();
     if events.send(Event::Job(Job { code, reply })).is_err() {
-        return Err("the module is shutting down".into());
+        return Err("the module is shutting down".to_string()).into();
     }
 
     loop {
-        match result.recv_timeout(POLL_INTERVAL) {
-            Ok(result) => return result,
+        match outcome.recv_timeout(POLL_INTERVAL) {
+            Ok(outcome) => return outcome,
             Err(RecvTimeoutError::Disconnected) => {
-                return Err("the module unloaded before the code ran".into());
+                return Err("the module unloaded before the code ran".to_string()).into();
             }
             Err(RecvTimeoutError::Timeout) if stop.load(Ordering::Relaxed) => {
-                return Err("the module is shutting down".into());
+                return Err("the module is shutting down".to_string()).into();
             }
             Err(RecvTimeoutError::Timeout) => {}
         }
@@ -258,12 +279,15 @@ mod tests {
         while answered < 2 && Instant::now() < deadline {
             for event in bridge.drain() {
                 if let Event::Job(job) = event {
-                    let result = if job.code == "return 1" {
-                        Ok("1".into())
+                    let outcome = if job.code == "return 1" {
+                        Ok("1".to_string()).into()
                     } else {
-                        Err("boom".into())
+                        JobOutcome {
+                            result: Err("boom".into()),
+                            output: "about to fail\n".into(),
+                        }
                     };
-                    job.reply(result);
+                    job.reply(outcome);
                     answered += 1;
                 }
             }
@@ -272,7 +296,7 @@ mod tests {
 
         let [first, second] = reader.join().unwrap();
         assert_eq!(first, r#"{"id":"a","ok":true,"result":"1"}"#);
-        assert_eq!(second, r#"{"id":"b","ok":false,"result":"boom"}"#);
+        assert_eq!(second, r#"{"id":"b","ok":false,"result":"boom","output":"about to fail\n"}"#);
 
         let _still_connected = connect(port);
         let started = Instant::now();

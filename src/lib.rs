@@ -1,12 +1,14 @@
 mod bridge;
 
 use std::borrow::Cow;
+use std::cell::RefCell;
+use std::ffi::c_char;
 use std::sync::Mutex;
 
-use gmod::lua::{LUA_MULTRET, LUA_OK, State};
+use gmod::lua::{LUA_MULTRET, LUA_OK, LuaFunction, State};
 use gmod::{gmod13_close, gmod13_open, lua_function, lua_string};
 
-use bridge::{Bridge, Event, JobResult};
+use bridge::{Bridge, Event, JobOutcome};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -15,6 +17,26 @@ const SERVER_PORT: u16 = 27420;
 const CLIENT_PORT: u16 = 27421;
 
 static BRIDGE: Mutex<Option<Bridge>> = Mutex::new(None);
+
+thread_local! {
+    // Only Some while a job runs, so hooks and timers that print later stay out of its reply.
+    static CAPTURED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+#[derive(Clone, Copy)]
+enum Console {
+    Print,
+    Msg,
+    MsgN,
+    MsgC,
+}
+
+const CONSOLE_FUNCTIONS: [(*const c_char, LuaFunction); 4] = [
+    (lua_string!("print"), capture_print),
+    (lua_string!("Msg"), capture_msg),
+    (lua_string!("MsgN"), capture_msgn),
+    (lua_string!("MsgC"), capture_msgc),
+];
 
 unsafe fn print(lua: State, message: &str) {
     unsafe {
@@ -43,16 +65,110 @@ unsafe fn to_display_string(lua: State, index: i32) -> String {
     }
 }
 
-unsafe fn run_lua(lua: State, code: &str) -> JobResult {
+/// Records what a console function was called with, then forwards the call to the original
+/// function held in the closure's upvalue so the game console still shows it.
+unsafe fn capture(lua: State, kind: Console) -> i32 {
+    unsafe {
+        let args = lua.get_top();
+
+        if CAPTURED.with_borrow(Option::is_some) {
+            let mut text = String::new();
+            for index in 1..=args {
+                // MsgC takes Color tables between its strings.
+                if matches!(kind, Console::MsgC) && lua.is_table(index) {
+                    continue;
+                }
+                if matches!(kind, Console::Print) && index > 1 {
+                    text.push('\t');
+                }
+                text.push_str(&to_display_string(lua, index));
+            }
+            if matches!(kind, Console::Print | Console::MsgN) {
+                text.push('\n');
+            }
+            CAPTURED.with_borrow_mut(|captured| {
+                if let Some(captured) = captured {
+                    captured.push_str(&text);
+                }
+            });
+        }
+
+        lua.push_closure_arg(1);
+        lua.insert(1);
+        lua.call(args, 0);
+    }
+    0
+}
+
+#[lua_function]
+unsafe fn capture_print(lua: State) -> i32 {
+    unsafe { capture(lua, Console::Print) }
+}
+
+#[lua_function]
+unsafe fn capture_msg(lua: State) -> i32 {
+    unsafe { capture(lua, Console::Msg) }
+}
+
+#[lua_function]
+unsafe fn capture_msgn(lua: State) -> i32 {
+    unsafe { capture(lua, Console::MsgN) }
+}
+
+#[lua_function]
+unsafe fn capture_msgc(lua: State) -> i32 {
+    unsafe { capture(lua, Console::MsgC) }
+}
+
+/// Swaps each console function for a capturing closure. Leaves the original and the closure on
+/// the stack, in that order, for `restore_console`.
+unsafe fn install_console_capture(lua: State) {
+    unsafe {
+        for (name, capture) in CONSOLE_FUNCTIONS {
+            lua.get_global(name);
+            if lua.is_function(-1) {
+                lua.push_value(-1);
+                lua.push_closure(capture, 1);
+                lua.push_value(-1);
+                lua.set_global(name);
+            } else {
+                lua.push_nil();
+            }
+        }
+    }
+}
+
+unsafe fn restore_console(lua: State, first: i32) {
+    unsafe {
+        for (slot, (name, _)) in CONSOLE_FUNCTIONS.into_iter().enumerate() {
+            let original = first + 2 * slot as i32;
+            let closure = original + 1;
+            lua.get_global(name);
+            // The chunk may have replaced the function itself, and that replacement should stay.
+            let untouched = !lua.is_nil(closure) && lua.raw_equal(-1, closure);
+            lua.pop();
+            if untouched {
+                lua.push_value(original);
+                lua.set_global(name);
+            }
+        }
+    }
+}
+
+unsafe fn run_lua(lua: State, code: &str) -> JobOutcome {
     unsafe {
         let base = lua.get_top();
+        install_console_capture(lua);
+        let saved = lua.get_top();
 
         lua.get_global(lua_string!("debug"));
         if lua.is_table(-1) {
             lua.get_field(-1, lua_string!("traceback"));
             lua.remove(-2);
         }
-        let handler = if lua.is_function(-1) { base + 1 } else { 0 };
+        let handler = if lua.is_function(-1) { saved + 1 } else { 0 };
+
+        CAPTURED.set(Some(String::new()));
 
         let result = if let Err(err) = lua.load_buffer(code.as_bytes(), lua_string!("=gmod_mcp")) {
             Err(lua
@@ -65,14 +181,16 @@ unsafe fn run_lua(lua: State, code: &str) -> JobResult {
                 .map(Cow::into_owned)
                 .unwrap_or_else(|| "unknown error".into()))
         } else {
-            let values: Vec<String> = ((base + 2)..=lua.get_top())
+            let values: Vec<String> = ((saved + 2)..=lua.get_top())
                 .map(|index| to_display_string(lua, index))
                 .collect();
             Ok(values.join("\t"))
         };
 
+        let output = CAPTURED.take().unwrap_or_default();
+        restore_console(lua, base + 1);
         lua.set_top(base);
-        result
+        JobOutcome { result, output }
     }
 }
 
