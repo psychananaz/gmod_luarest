@@ -197,10 +197,7 @@ fn serve(stream: TcpStream, stop: &AtomicBool, events: &Sender<Event>) -> io::Re
 fn respond(line: &[u8], stop: &AtomicBool, events: &Sender<Event>) -> String {
     let (id, outcome) = match serde_json::from_slice::<Request>(line) {
         Ok(request) => (request.id, execute(request.code, stop, events)),
-        Err(err) => (
-            String::new(),
-            Err(format!("invalid request: {err}")).into(),
-        ),
+        Err(err) => (String::new(), Err(format!("invalid request: {err}")).into()),
     };
 
     let (ok, result) = match &outcome.result {
@@ -296,7 +293,10 @@ mod tests {
 
         let [first, second] = reader.join().unwrap();
         assert_eq!(first, r#"{"id":"a","ok":true,"result":"1"}"#);
-        assert_eq!(second, r#"{"id":"b","ok":false,"result":"boom","output":"about to fail\n"}"#);
+        assert_eq!(
+            second,
+            r#"{"id":"b","ok":false,"result":"boom","output":"about to fail\n"}"#
+        );
 
         let _still_connected = connect(port);
         let started = Instant::now();
