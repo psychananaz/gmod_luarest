@@ -42,7 +42,7 @@ const CONSOLE_FUNCTIONS: [(*const c_char, LuaFunction); 4] = [
 unsafe fn print(lua: State, message: &str) {
     unsafe {
         lua.get_global(lua_string!("print"));
-        lua.push_string(&format!("[gmod_mcp] {message}"));
+        lua.push_string(&format!("[gmod_luarest] {message}"));
         lua.call(1, 0);
     }
 }
@@ -171,22 +171,23 @@ unsafe fn run_lua(lua: State, code: &str) -> JobOutcome {
 
         CAPTURED.set(Some(String::new()));
 
-        let result = if let Err(err) = lua.load_buffer(code.as_bytes(), lua_string!("=gmod_mcp")) {
-            Err(lua
-                .get_string(-1)
-                .map(Cow::into_owned)
-                .unwrap_or_else(|| format!("{err:?}")))
-        } else if lua.pcall(0, LUA_MULTRET, handler) != LUA_OK {
-            Err(lua
-                .get_string(-1)
-                .map(Cow::into_owned)
-                .unwrap_or_else(|| "unknown error".into()))
-        } else {
-            let values: Vec<String> = ((saved + 2)..=lua.get_top())
-                .map(|index| to_display_string(lua, index))
-                .collect();
-            Ok(values.join("\t"))
-        };
+        let result =
+            if let Err(err) = lua.load_buffer(code.as_bytes(), lua_string!("=gmod_luarest")) {
+                Err(lua
+                    .get_string(-1)
+                    .map(Cow::into_owned)
+                    .unwrap_or_else(|| format!("{err:?}")))
+            } else if lua.pcall(0, LUA_MULTRET, handler) != LUA_OK {
+                Err(lua
+                    .get_string(-1)
+                    .map(Cow::into_owned)
+                    .unwrap_or_else(|| "unknown error".into()))
+            } else {
+                let values: Vec<String> = ((saved + 2)..=lua.get_top())
+                    .map(|index| to_display_string(lua, index))
+                    .collect();
+                Ok(values.join("\t"))
+            };
 
         let output = CAPTURED.take().unwrap_or_default();
         restore_console(lua, base + 1);
@@ -239,13 +240,13 @@ fn gmod13_open(lua: State) -> i32 {
         lua.set_field(-2, lua_string!("version"));
         lua.push_function(ping);
         lua.set_field(-2, lua_string!("ping"));
-        lua.set_global(lua_string!("gmod_mcp"));
+        lua.set_global(lua_string!("gmod_luarest"));
 
         lua.get_global(lua_string!("hook"));
         if lua.is_table(-1) {
             lua.get_field(-1, lua_string!("Add"));
             lua.push_string("Think");
-            lua.push_string("gmod_mcp");
+            lua.push_string("gmod_luarest");
             lua.push_function(think);
             lua.call(3, 0);
             print(lua, &format!("loaded v{VERSION}"));
@@ -268,7 +269,7 @@ fn gmod13_close(lua: State) -> i32 {
 
     unsafe {
         lua.push_nil();
-        lua.set_global(lua_string!("gmod_mcp"));
+        lua.set_global(lua_string!("gmod_luarest"));
     }
 
     0

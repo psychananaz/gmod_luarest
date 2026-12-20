@@ -16,7 +16,7 @@ const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_TIMEOUT_SECONDS: f64 = 600.0;
 const JSON: &str = "application/json";
 
-const SNAPSHOT: &str = r#"if not mcp then error("the mcp helpers are not loaded in this realm") end return mcp.snapshot()"#;
+const SNAPSHOT: &str = r#"if not RAPI then error("the RAPI helpers are not loaded in this realm") end return RAPI.snapshot()"#;
 
 pub type JobResult = Result<String, String>;
 
@@ -284,14 +284,14 @@ fn route(request: &Request, ctx: &Context) -> Reply {
         },
         ("POST", "/cleanup") => {
             let call = match request.param("task") {
-                None => "mcp.cleanup()".to_string(),
-                Some(task) if is_task_name(task) => format!("mcp.cleanup(\"{task}\")"),
+                None => "RAPI.cleanup()".to_string(),
+                Some(task) if is_task_name(task) => format!("RAPI.cleanup(\"{task}\")"),
                 Some(_) => {
                     return Reply::error(400, "task may only use letters, digits and underscores");
                 }
             };
             let code = format!(
-                r#"if not mcp then error("the mcp helpers are not loaded in this realm") end return {call}"#
+                r#"if not RAPI then error("the RAPI helpers are not loaded in this realm") end return {call}"#
             );
             match execute(code, timeout, ctx) {
                 Ok(outcome) => Reply::lua(&outcome, 500),
@@ -437,7 +437,7 @@ mod tests {
             "hang" => None,
             code if code.starts_with("--") => Some(ok("1")),
             code if code == SNAPSHOT => Some(ok(r#"{"map":"gm_flatgrass"}"#)),
-            code if code.ends_with(r#"mcp.cleanup("props")"#) => Some(ok("removed 1 tasks")),
+            code if code.ends_with(r#"RAPI.cleanup("props")"#) => Some(ok("removed 1 tasks")),
             code => panic!("unexpected job {code}"),
         }
     }

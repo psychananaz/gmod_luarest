@@ -107,7 +107,7 @@ local function removeTask(name, entry, counts)
     counts.tasks = counts.tasks + 1
 end
 
--- With no name, also removes RAPI_ hooks added without mcp.hook.
+-- With no name, also removes RAPI_ hooks added without RAPI.hook.
 function RAPI.cleanup(name)
     local counts = { tasks = 0, hooks = 0, timers = 0, entities = 0 }
     if name then
