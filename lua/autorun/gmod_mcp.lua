@@ -48,6 +48,43 @@ function mcp.track(name, ent)
     return ent
 end
 
+-- Returns JSON describing this realm, for the /snapshot endpoint.
+function mcp.snapshot()
+    local p = mcp.ply()
+    local t = { mcp_tasks = table.GetKeys(mcp.tasks) }
+
+    if SERVER then
+        t.map = game.GetMap()
+        t.gamemode = engine.ActiveGamemode()
+        t.players = player.GetCount()
+        t.entities = #ents.GetAll()
+        t.props = #ents.FindByClass("prop_*")
+        t.npcs = #ents.FindByClass("npc_*")
+        if IsValid(p) then
+            local weapon = p:GetActiveWeapon()
+            local tr = p:GetEyeTrace()
+            t.player = {
+                name = p:Nick(),
+                alive = p:Alive(),
+                health = p:Health(),
+                armor = p:Armor(),
+                pos = tostring(p:GetPos()),
+                eye_angles = tostring(p:EyeAngles()),
+                weapon = IsValid(weapon) and weapon:GetClass() or "none",
+                aim_pos = tostring(tr.HitPos),
+                looking_at = IsValid(tr.Entity) and (tr.Entity:GetClass() .. " #" .. tr.Entity:EntIndex()) or (tr.HitWorld and "world" or "nothing"),
+            }
+        end
+    else
+        t.fov = IsValid(p) and p:GetFOV() or nil
+        t.resolution = ScrW() .. "x" .. ScrH()
+        t.game_menu_open = gui.IsGameUIVisible()
+        t.cursor_visible = vgui.CursorVisible()
+    end
+
+    return util.TableToJSON(t)
+end
+
 local function removeTask(name, entry, counts)
     for id, event in pairs(entry.hooks) do
         hook.Remove(event, id)

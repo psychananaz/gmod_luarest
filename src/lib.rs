@@ -1,4 +1,5 @@
 mod bridge;
+mod http;
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -204,6 +205,7 @@ unsafe fn think(lua: State) -> i32 {
     for event in events {
         match event {
             Event::Log(message) => unsafe { print(lua, &message) },
+            Event::Job(job) if job.is_cancelled() => {}
             Event::Job(job) => {
                 let result = unsafe { run_lua(lua, &job.code) };
                 job.reply(result);
@@ -223,13 +225,13 @@ unsafe fn ping(lua: State) -> i32 {
 #[gmod13_open]
 fn gmod13_open(lua: State) -> i32 {
     unsafe {
-        let port = if lua.is_client() {
-            CLIENT_PORT
+        let (port, realm) = if lua.is_client() {
+            (CLIENT_PORT, "client")
         } else {
-            SERVER_PORT
+            (SERVER_PORT, "server")
         };
         if let Ok(mut bridge) = BRIDGE.lock() {
-            *bridge = Some(Bridge::start(port));
+            *bridge = Some(Bridge::start(port, realm));
         }
 
         lua.new_table();
