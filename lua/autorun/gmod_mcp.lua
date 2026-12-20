@@ -2,7 +2,7 @@ if SERVER then
     AddCSLuaFile()
 end
 
-require("gmod_mcp")
+require("gmod_luarest")
 
 -- Code sent over the bridge registers what outlives its call here, grouped by task, so one
 -- cleanup call can undo a whole task.
