@@ -16,5 +16,5 @@ for realm in gmsv gmcl; do
     install -m644 "target/i686-pc-windows-gnu/release/${MODULE}_dll.dll" "$GMOD_LUA/bin/${realm}_${MODULE}_win32.dll"
 done
 
-# The server-only autorun from earlier deploys would require the module a second time.
+# Install the shared autorun Lua script
 install -m644 "lua/autorun/$MODULE.lua" "$GMOD_LUA/autorun/$MODULE.lua"
