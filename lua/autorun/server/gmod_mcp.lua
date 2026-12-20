@@ -1,1 +1,0 @@
-require("gmod_mcp")
