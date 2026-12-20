@@ -4,7 +4,6 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 GMOD_LUA="${GMOD_LUA:-$HOME/.local/share/Steam/steamapps/common/GarrysMod/garrysmod/lua}"
-CLAUDE_SKILLS="${CLAUDE_SKILLS:-$HOME/.claude/skills}"
 MODULE=gmod_luarest
 
 cargo win64
