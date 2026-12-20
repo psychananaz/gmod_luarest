@@ -6,8 +6,8 @@ cd "$(dirname "$0")"
 GMOD_LUA="${GMOD_LUA:-$HOME/.local/share/Steam/steamapps/common/GarrysMod/garrysmod/lua}"
 MODULE=gmod_luarest
 
-cargo win64
-cargo win32
+cargo win64 --release
+cargo win32 --release
 
 mkdir -p "$GMOD_LUA/bin" "$GMOD_LUA/autorun"
 
