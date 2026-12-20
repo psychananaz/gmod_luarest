@@ -18,5 +18,4 @@ for realm in gmsv gmcl; do
 done
 
 # The server-only autorun from earlier deploys would require the module a second time.
-rm -f "$GMOD_LUA/autorun/server/$MODULE.lua"
 install -m644 "lua/autorun/$MODULE.lua" "$GMOD_LUA/autorun/$MODULE.lua"
