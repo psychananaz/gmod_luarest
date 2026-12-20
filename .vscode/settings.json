@@ -1,0 +1,4 @@
+{
+    "Lua.workspace.library": ["${addons}/garrysmod/module/library"],
+    "Lua.workspace.checkThirdParty": false
+}

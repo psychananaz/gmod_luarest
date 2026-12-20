@@ -30,14 +30,14 @@ function RAPI.state(name)
 end
 
 function RAPI.hook(name, event, fn)
-    local id = "mcp_" .. name .. "_" .. event:lower()
+    local id = "RAPI_" .. name .. "_" .. event:lower()
     hook.Add(event, id, fn)
     task(name).hooks[id] = event
     return id
 end
 
 function RAPI.timer(name, purpose, delay, repetitions, fn)
-    local id = "mcp_" .. name .. "_" .. purpose
+    local id = "RAPI_" .. name .. "_" .. purpose
     timer.Create(id, delay, repetitions, fn)
     task(name).timers[id] = true
     return id
@@ -51,7 +51,7 @@ end
 -- Returns JSON describing this realm, for the /snapshot endpoint.
 function RAPI.snapshot()
     local p = RAPI.ply()
-    local t = { mcp_tasks = table.GetKeys(RAPI.tasks) }
+    local t = { RAPI_tasks = table.GetKeys(RAPI.tasks) }
 
     if SERVER then
         t.map = game.GetMap()
@@ -107,7 +107,7 @@ local function removeTask(name, entry, counts)
     counts.tasks = counts.tasks + 1
 end
 
--- With no name, also removes mcp_ hooks added without mcp.hook.
+-- With no name, also removes RAPI_ hooks added without mcp.hook.
 function RAPI.cleanup(name)
     local counts = { tasks = 0, hooks = 0, timers = 0, entities = 0 }
     if name then
@@ -120,7 +120,7 @@ function RAPI.cleanup(name)
         end
         for event, hooks in pairs(hook.GetTable()) do
             for id in pairs(hooks) do
-                if isstring(id) and id:StartWith("mcp_") then
+                if isstring(id) and id:StartWith("RAPI_") then
                     hook.Remove(event, id)
                     counts.hooks = counts.hooks + 1
                 end
